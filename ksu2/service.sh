@@ -2,7 +2,7 @@
 MODDIR=${0%/*}
 PKG=com.dsh.qzoneauto
 APK="$MODDIR/qzone-auto.apk"
-VER="1.0.13"
+VER="1.0.15"
 DATA=/data/adb/qzoneauto
 LOG=$DATA/keepalive.log
 

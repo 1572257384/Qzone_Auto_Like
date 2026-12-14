@@ -45,6 +45,10 @@ public class Prefs {
     public boolean showName() { return sp.getBoolean("showname", false); }
     public void setShowName(boolean v) { sp.edit().putBoolean("showname", v).apply(); }
 
+    /** 严格定时：持唤醒锁，Doze 也按点跑（耗电）。 */
+    public boolean strict() { return sp.getBoolean("strict", false); }
+    public void setStrict(boolean v) { sp.edit().putBoolean("strict", v).apply(); }
+
     // ---- 去重 ----
     public Set<String> liked() { return new HashSet<>(sp.getStringSet("liked", new HashSet<String>())); }
 
@@ -125,6 +129,14 @@ public class Prefs {
     public void setLastRun(long t) { sp.edit().putLong("lastRun", t).apply(); }
 
     public String log() { return sp.getString("log", ""); }
+
+    /** 追加一条带时间的日志，只保留最近若干条。 */
+    public void addLog(String entry) {
+        String old = sp.getString("log", "");
+        String s = entry + (old.isEmpty() ? "" : "\n----\n" + old);
+        if (s.length() > 6000) s = s.substring(0, 6000);
+        sp.edit().putString("log", s).apply();
+    }
     public void setLog(String s) {
         if (s == null) s = "";
         if (s.length() > 20000) s = s.substring(0, 20000);

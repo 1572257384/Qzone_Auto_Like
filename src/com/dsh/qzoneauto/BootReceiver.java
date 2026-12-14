@@ -9,10 +9,14 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent == null ? null : intent.getAction();
         boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action);
+        boolean tick = KeepAlive.ACTION_TICK.equals(action);
         boolean watch = KeepAlive.ACTION_WATCH.equals(action);
-        if (!boot && !watch) return;
+        if (!boot && !tick && !watch) return;
+
         Prefs p = new Prefs(context);
-        if (p.enabled() && (watch || p.bootStart())) {
+        if (!p.enabled()) return;
+
+        if (tick || watch || p.bootStart()) {
             Intent i = new Intent(context, LikeService.class);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 context.startForegroundService(i);
@@ -20,6 +24,5 @@ public class BootReceiver extends BroadcastReceiver {
                 context.startService(i);
             }
         }
-        if (p.enabled()) KeepAlive.schedule(context);
     }
 }

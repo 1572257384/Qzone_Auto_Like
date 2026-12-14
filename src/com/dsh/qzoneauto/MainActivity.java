@@ -75,10 +75,20 @@ public class MainActivity extends Activity {
     private View stateDot;
     private LinearLayout avatarCol;
     private EditText etInterval, etMax;
-    private CheckBox cbJitter, cbWifi, cbBoot, cbName;
+    private CheckBox cbJitter, cbWifi, cbBoot, cbName, cbStrict;
     private final ImageView[] navIcons = new ImageView[2];
     private final TextView[] navLabels = new TextView[2];
     private int current = 0;
+    private boolean showingRaw = false;
+
+    private final android.os.Handler uiTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable autoRefresh = new Runnable() {
+        @Override
+        public void run() {
+            refresh(false);
+            uiTick.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -100,6 +110,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        uiTick.postDelayed(autoRefresh, 2000);
+    }
+
+    @Override
+    protected void onPause() {
+        uiTick.removeCallbacks(autoRefresh);
+        super.onPause();
     }
 
     // ---------------- 基础工具 ----------------
@@ -375,9 +392,10 @@ public class MainActivity extends Activity {
         LinearLayout logRow = new LinearLayout(this);
         logRow.setOrientation(LinearLayout.HORIZONTAL);
         logRow.setPadding(0, dp(10), 0, 0);
-        TextView b1 = button("刷新", SURFACE2, TEXT, v -> refresh());
+        TextView b1 = button("刷新", SURFACE2, TEXT, v -> { showingRaw = false; refresh(); });
         TextView b2 = button("查看原始响应", SURFACE2, TEXT, v -> {
             String raw = p.lastRaw();
+            showingRaw = true;
             tvLog.setText(raw.isEmpty() ? "还没有原始响应" : raw);
         });
         LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(
@@ -649,10 +667,12 @@ public class MainActivity extends Activity {
         cbWifi = check("仅 Wi-Fi 下运行", p.wifiOnly());
         cbBoot = check("开机自动启动", p.bootStart());
         cbName = check("点赞头像下面显示名字", p.showName());
+        cbStrict = check("严格定时（持唤醒锁，更准时但耗电）", p.strict());
         c.addView(cbJitter);
         c.addView(cbWifi);
         c.addView(cbBoot);
         c.addView(cbName);
+        c.addView(cbStrict);
 
         TextView save = button("保存设置", PRIMARY, 0xFF0F1526, v -> {
             try {
@@ -666,6 +686,7 @@ public class MainActivity extends Activity {
             p.setWifiOnly(cbWifi.isChecked());
             p.setBootStart(cbBoot.isChecked());
             p.setShowName(cbName.isChecked());
+            p.setStrict(cbStrict.isChecked());
             toast("已保存");
             refresh();
         });
@@ -743,6 +764,10 @@ public class MainActivity extends Activity {
     // ---------------- 逻辑 ----------------
 
     private void refresh() {
+        refresh(true);
+    }
+
+    private void refresh(boolean withAvatars) {
         boolean enabled = p.enabled();
         tvState.setText(enabled ? "运行中" : "已停止");
         tvState.setTextColor(enabled ? GREEN : RED);
@@ -765,8 +790,10 @@ public class MainActivity extends Activity {
         tvLogin.setTextColor(logged ? GREEN : RED);
         tvLogin.setTextSize(14);
 
-        tvLog.setText(p.log().isEmpty() ? "还没有运行记录" : p.log());
-        refreshAvatars();
+        if (!showingRaw) {
+            tvLog.setText(p.log().isEmpty() ? "还没有运行记录" : p.log());
+        }
+        if (withAvatars) refreshAvatars();
         State.write(this, p);
     }
 
@@ -874,7 +901,7 @@ public class MainActivity extends Activity {
             QzoneClient c = new QzoneClient();
             String log = c.checkOnce(p, p.maxPerRound());
             p.setLastRun(System.currentTimeMillis());
-            p.setLog(new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date()) + "\n" + log);
+            p.addLog(new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date()) + "\n" + log);
             runOnUiThread(() -> {
                 refresh();
                 State.write(this, p);

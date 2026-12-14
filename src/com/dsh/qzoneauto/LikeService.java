@@ -11,9 +11,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.os.Build;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -27,28 +25,15 @@ public class LikeService extends Service {
     private static final String CH = "qzone";
     private static final int NID = 1001;
 
-    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Object lock = new Object();
     private Prefs p;
-    private boolean looping;
-
-    private final Runnable loop = new Runnable() {
-        @Override
-        public void run() {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    tick();
-                }
-            }).start();
-        }
-    };
 
     @Override
     public void onCreate() {
         super.onCreate();
         p = new Prefs(this);
         createChannel();
-        startForeground(NID, notif("准备中", 0));
+        startForeground(NID, notif("准备中"));
     }
 
     @Override
@@ -57,73 +42,75 @@ public class LikeService extends Service {
 
         if (ACT_STOP.equals(action)) {
             p.setEnabled(false);
+            KeepAlive.cancelTick(this);
             KeepAlive.cancel(this);
-            looping = false;
-            h.removeCallbacks(loop);
+            KeepAlive.releaseWake();
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        if (ACT_ONCE.equals(action)) {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    tick();
-                }
-            }).start();
+        if (!p.enabled() && !ACT_ONCE.equals(action)) {
+            KeepAlive.cancelTick(this);
+            KeepAlive.releaseWake();
+            stopSelf();
             return START_STICKY;
         }
 
-        if (!looping) {
-            looping = true;
-            KeepAlive.schedule(this);
-            loop.run();
-        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                tick();
+            }
+        }).start();
         return START_STICKY;
     }
 
-    /** 这里在后台线程执行。 */
     private void tick() {
-        if (!p.enabled()) {
-            stopSelf();
-            return;
-        }
-        if (p.wifiOnly() && !isWifi()) {
-            p.setLog(time() + "\n仅 Wi-Fi：当前不是 Wi-Fi，跳过本轮");
-            updateNotif("等待 Wi-Fi", p.today());
-            scheduleNext();
-            return;
-        }
+        synchronized (lock) {
+            if (!p.enabled()) {
+                stopSelf();
+                return;
+            }
+            if (p.strict()) {
+                KeepAlive.holdWake(this);
+            } else {
+                KeepAlive.releaseWake();
+            }
+            if (p.wifiOnly() && !isWifi()) {
+                p.addLog(time() + "\n仅 Wi-Fi：当前不是 Wi-Fi，跳过本轮");
+                State.write(this, p);
+                scheduleNext();
+                return;
+            }
 
-        QzoneClient client = new QzoneClient();
-        String log = client.checkOnce(p, p.maxPerRound());
-        p.setLastRun(System.currentTimeMillis());
-        p.setLog(time() + "\n" + log);
-        updateNotif("今日已赞 " + p.today(), p.today());
-        State.write(this, p);
-        scheduleNext();
+            QzoneClient client = new QzoneClient();
+            String log = client.checkOnce(p, p.maxPerRound());
+            p.setLastRun(System.currentTimeMillis());
+            p.addLog(time() + "\n" + log);
+            updateNotif("今日已赞 " + p.today());
+            State.write(this, p);
+            scheduleNext();
+        }
     }
 
     private void scheduleNext() {
         if (!p.enabled()) {
+            KeepAlive.cancelTick(this);
+            KeepAlive.releaseWake();
             stopSelf();
             return;
         }
         int base = p.interval();
         int jitter = p.jitter() ? (new Random().nextInt(Math.max(2, base / 2)) - base / 4) : 0;
         long delay = Math.max(1, base + jitter) * 1000L;
-        h.postDelayed(loop, delay);
+        KeepAlive.scheduleTick(this, delay);
     }
 
     private boolean isWifi() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) return true;
-        if (Build.VERSION.SDK_INT >= 23) {
-            NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-        }
-        NetworkInfo ni = cm.getActiveNetworkInfo();
-        return ni != null && ni.getType() == ConnectivityManager.TYPE_WIFI;
+        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
     private void createChannel() {
@@ -136,7 +123,7 @@ public class LikeService extends Service {
         }
     }
 
-    private Notification notif(String text, int today) {
+    private Notification notif(String text) {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -156,9 +143,9 @@ public class LikeService extends Service {
                 .build();
     }
 
-    private void updateNotif(String text, int today) {
+    private void updateNotif(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        nm.notify(NID, notif(text, today));
+        nm.notify(NID, notif(text));
     }
 
     private String time() {
@@ -168,12 +155,5 @@ public class LikeService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
-    }
-
-    @Override
-    public void onDestroy() {
-        looping = false;
-        h.removeCallbacks(loop);
-        super.onDestroy();
     }
 }
