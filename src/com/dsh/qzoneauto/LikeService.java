@@ -57,6 +57,7 @@ public class LikeService extends Service {
 
         if (ACT_STOP.equals(action)) {
             p.setEnabled(false);
+            KeepAlive.cancel(this);
             looping = false;
             h.removeCallbacks(loop);
             stopSelf();
@@ -75,6 +76,7 @@ public class LikeService extends Service {
 
         if (!looping) {
             looping = true;
+            KeepAlive.schedule(this);
             loop.run();
         }
         return START_STICKY;

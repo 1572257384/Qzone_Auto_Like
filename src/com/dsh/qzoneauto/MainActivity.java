@@ -2,6 +2,8 @@ package com.dsh.qzoneauto;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -18,7 +20,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.method.ScrollingMovementMethod;
 import android.util.LruCache;
@@ -67,7 +71,7 @@ public class MainActivity extends Activity {
     private ScrollView svStatus, svSettings;
 
     private TextView tvState, tvToday, tvTotal, tvLast, tvLogin, tvLog;
-    private TextView btnStart, btnStop, tvAvatarCount;
+    private TextView btnStart, btnStop, tvAvatarCount, tvKeepAlive;
     private View stateDot;
     private LinearLayout avatarCol;
     private EditText etInterval, etMax;
@@ -680,6 +684,22 @@ public class MainActivity extends Activity {
                 }),
                 button("导出调试信息", SURFACE2, TEXT, v -> exportDebug())
         ));
+        page.addView(sectionTitle("保活", null));
+        LinearLayout ka = card();
+        tvKeepAlive = text("电池优化：检测中…", 12, MUTED, false);
+        ka.addView(tvKeepAlive);
+        TextView one = button("一键保活", PRIMARY, 0xFF0F1526, v -> oneKeyKeepAlive());
+        one.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        one.setPadding(dp(14), dp(12), dp(14), dp(12));
+        ka.addView(spacer(dp(8)));
+        ka.addView(one);
+        TextView kt = text("会申请加入电池优化白名单，并尝试打开系统的自启动/后台管理页面（按机型自动匹配）。若没跳到，请到 设置 → 应用 → 空间秒赞 里把自启动打开、电池设为「不限制」。", 11, MUTED, false);
+        kt.setPadding(0, dp(8), 0, 0);
+        kt.setLineSpacing(dp(2), 1.1f);
+        ka.addView(kt);
+        page.addView(ka);
+
         page.addView(sectionTitle("关于", null));
         LinearLayout about = card();
         String ver = "";
@@ -748,6 +768,98 @@ public class MainActivity extends Activity {
         tvLog.setText(p.log().isEmpty() ? "还没有运行记录" : p.log());
         refreshAvatars();
         State.write(this, p);
+    }
+
+    private void oneKeyKeepAlive() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            boolean ignored = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            if (!ignored) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (Exception ignore) {
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+
+        boolean opened = false;
+        String[][] pages = {
+                // 小米 / 红米
+                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                {"com.miui.securitycenter", "com.miui.securitycenter.permission.startup.StartupAppListActivity"},
+                // 华为 / 荣耀
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"},
+                {"com.honor.systemmanager", "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                // OPPO / 一加 / realme
+                {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                {"com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"},
+                {"com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"},
+                {"com.oplus.battery", "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"},
+                {"com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"},
+                // vivo / iQOO
+                {"com.iqoo.secure", "com.iqoo.secure.safeguard.PurviewTabActivity"},
+                {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+                // 三星
+                {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"},
+                {"com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"},
+                // 魅族
+                {"com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"},
+        };
+        for (String[] pg : pages) {
+            try {
+                Intent i = new Intent();
+                i.setComponent(new ComponentName(pg[0], pg[1]));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getPackageManager().resolveActivity(i, 0) != null) {
+                    startActivity(i);
+                    opened = true;
+                    break;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+
+        KeepAlive.schedule(this);
+        if (opened) {
+            toast("已打开后台管理设置，请把「空间秒赞」设为允许");
+        } else {
+            // 找不到厂商页面时，退回到本应用的系统详情页
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+                toast("已打开应用详情页，请手动开启自启动/电池不限制");
+            } catch (Throwable ignore) {
+                showManualKeepAliveDialog();
+            }
+        }
+        refresh();
+    }
+
+    private void showManualKeepAliveDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("手动开启保活")
+                .setMessage("没有找到厂商的自启动设置页，请手动操作：\n\n"
+                        + "1. 设置 → 应用 → 应用管理 → 空间秒赞\n"
+                        + "2. 电池 → 选择「不限制」\n"
+                        + "3. 自启动 → 允许\n"
+                        + "4. 最近任务里下拉卡片 → 锁定")
+                .setPositiveButton("去设置", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    } catch (Exception ignore) {
+                    }
+                })
+                .setNegativeButton("好", null)
+                .show();
     }
 
     private void styleButton(TextView b, int bg, int fg) {
