@@ -17,9 +17,6 @@ AndroidManifest.xml      App 清单
 src/                     Java 源码
 res/                     图标（矢量）
 build.sh                 构建脚本（aapt2 + javac + d8 + apksigner）
-VERSION                  版本号（每次构建自动 +0.0.1）
-login/                   极简登录器（早期方案，保留）
-ksu/                     纯模块版（WebUI + curl，实验性）
 ksu2/                    保活模块（当前推荐）
 ```
 
