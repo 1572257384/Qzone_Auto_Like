@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>空间秒赞</title>
+<style>
+  :root{
+    --bg:#101018; --surface:#1B1928; --surface2:#252239;
+    --primary:#7C9BFF; --text:#EDEAF7; --muted:#9C99B0;
+    --green:#6FD39C; --red:#FF7B7B;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+    padding:16px 12px 28px;max-width:560px;margin:0 auto}
+  .head{display:flex;align-items:center;gap:12px;margin:6px 4px 16px}
+  .logo{width:52px;height:52px;border-radius:18px;background:var(--surface2);
+    display:flex;align-items:center;justify-content:center;font-size:26px}
+  h1{font-size:21px;margin:0}
+  .sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .pill{display:inline-block;font-size:10px;color:var(--primary);background:#1F2B4D;
+    border-radius:9px;padding:2px 8px;margin-top:5px}
+  .card{background:var(--surface);border-radius:22px;padding:16px;margin:10px 0}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .tile{background:var(--surface2);border-radius:18px;padding:12px}
+  .tile .k{font-size:11px;color:var(--muted)}
+  .tile .v{font-size:20px;font-weight:700;margin-top:5px}
+  .state{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
+  .dot.on{background:var(--green)}
+  .btn{display:flex;align-items:center;justify-content:center;height:44px;
+    border-radius:16px;font-size:14px;font-weight:700;border:none;width:100%;
+    font-family:inherit;transition:.15s}
+  .btn:active{transform:scale(.97);opacity:.85}
+  .btn:disabled{opacity:.5}
+  .btn.p{background:var(--primary);color:#0F1526}
+  .btn.s{background:var(--surface2);color:var(--text)}
+  .btn.d{background:var(--surface2);color:var(--red)}
+  .btn.on{background:var(--red);color:#fff}
+  .gap{height:10px}
+  label{font-size:12px;color:var(--muted);display:block;margin:12px 0 6px}
+  input{width:100%;background:var(--surface2);border:none;border-radius:14px;
+    color:var(--text);font-size:15px;padding:12px 14px;font-family:inherit}
+  .switch{display:flex;align-items:center;justify-content:space-between;padding:10px 0;font-size:14px}
+  .sw{width:46px;height:26px;border-radius:13px;background:var(--surface2);position:relative;transition:.2s;flex:none}
+  .sw::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;
+    background:var(--muted);top:3px;left:3px;transition:.2s}
+  .sw.on{background:#2E3F6B}
+  .sw.on::after{left:23px;background:var(--primary)}
+  h2{font-size:15px;margin:18px 4px 8px}
+  .avatars{display:flex;flex-wrap:wrap;gap:10px;padding:4px}
+  .av{width:54px;text-align:center;cursor:pointer}
+  .av .img{width:46px;height:46px;border-radius:50%;background:var(--surface2);
+    margin:0 auto;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;font-weight:700;color:var(--primary)}
+  .av img{width:100%;height:100%;object-fit:cover;display:block}
+  .av .nm{font-size:9px;color:var(--muted);margin-top:4px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  pre{background:#0C0C12;border-radius:14px;padding:12px;font-size:11px;line-height:1.5;
+    max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+    color:#C9C6D8;margin:0}
+  .empty{color:var(--muted);font-size:12px;text-align:center;padding:14px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;
+    align-items:center;justify-content:center;padding:24px;z-index:9}
+  .modal.show{display:flex}
+  .sheet{background:var(--surface);border-radius:24px;padding:20px;width:100%;max-width:360px}
+  .sheet .who{display:flex;align-items:center;gap:14px}
+  .sheet .big{width:64px;height:64px;border-radius:50%;background:var(--surface2);
+    overflow:hidden;display:flex;align-items:center;justify-content:center;
+    font-size:22px;font-weight:700;color:var(--primary)}
+  .sheet .big img{width:100%;height:100%;object-fit:cover}
+  .kv{display:flex;font-size:13px;padding:6px 0;gap:10px}
+  .kv .k{color:var(--muted);width:66px;flex:none}
+  .tip{font-size:11px;color:var(--muted);line-height:1.7;margin-top:10px}
+  .toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);
+    background:#2B2A3A;color:var(--text);font-size:13px;padding:10px 16px;
+    border-radius:14px;opacity:0;transition:.25s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div class="logo">❤️</div>
+  <div>
+    <h1>空间秒赞</h1>
+    <div class="sub">自动给新动态点赞（纯模块版）</div>
+    <span class="pill">KSU 模块 v3.0</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="state"><span class="dot" id="dot"></span><span id="stateText">读取中…</span></div>
+  <div class="gap"></div>
+  <div class="row">
+    <div class="tile"><div class="k">今日点赞</div><div class="v" id="today">-</div></div>
+    <div class="tile"><div class="k">累计点赞</div><div class="v" id="total">-</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <button class="btn p" id="btnOnce" onclick="runOnce()">立即点赞一次</button>
+  <div class="gap"></div>
+  <div class="row">
+    <button class="btn s" id="btnStart" onclick="start()">开始后台点赞</button>
+    <button class="btn d" id="btnStop" onclick="stop()">停止</button>
+  </div>
+</div>
+
+<h2>登录（粘贴 Cookie）</h2>
+<div class="card">
+  <label>uin（QQ 号）</label>
+  <input id="cUin" inputmode="numeric" placeholder="例如 123456789">
+  <label>skey</label>
+  <input id="cSkey" placeholder="@xxxxxxxx">
+  <label>p_skey</label>
+  <input id="cPskey" placeholder="xxxxxxxx">
+  <div class="gap"></div>
+  <div class="row">
+    <button class="btn p" onclick="saveCookie()">保存 Cookie</button>
+    <button class="btn s" onclick="openLogin()">打开登录器</button>
+  </div>
+  <div class="tip">
+    获取方法：电脑浏览器登录 user.qzone.qq.com → F12 → Application → Cookies →
+    选 https://user.qzone.qq.com，复制 uin、skey、p_skey 三个值填进来。<br>
+    Cookie 过期后重新复制一次即可（一般能撑几天到几周）。
+  </div>
+</div>
+
+<h2>设置</h2>
+<div class="card">
+  <label>检查间隔（秒，最小 5）</label>
+  <input type="number" id="interval" min="5" step="1">
+  <label>每轮最多点赞（1–20）</label>
+  <input type="number" id="max" min="1" max="20" step="1">
+  <div class="switch"><span>随机间隔（防风控）</span><div class="sw" id="swJitter" onclick="toggleJitter()"></div></div>
+  <div class="gap"></div>
+  <button class="btn p" onclick="saveSettings()">保存设置</button>
+</div>
+
+<h2>点赞记录</h2>
+<div class="card">
+  <div class="empty" id="recEmpty">还没有记录</div>
+  <div class="avatars" id="recList"></div>
+</div>
+
+<h2>运行日志</h2>
+<div class="card">
+  <pre id="log">-</pre>
+  <div class="gap"></div>
+  <button class="btn s" onclick="load()">刷新</button>
+</div>
+
+<h2>诊断</h2>
+<div class="card">
+  <button class="btn s" onclick="diagnose()">运行诊断</button>
+  <div class="gap"></div>
+  <pre id="diagOut">点上面的按钮检查 exec 桥、curl 和配置文件</pre>
+</div>
+
+<div class="modal" id="modal" onclick="closeModal(event)">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const D = "/data/adb/qzoneauto";
+const E = "/data/adb/modules/qzone_autolike/engine.sh";
+let conf = {}, stats = {}, recs = [], cdbg = false;
+
+function toast(t){
+  const el = document.getElementById('toast');
+  el.textContent = t; el.classList.add('show');
+  clearTimeout(window._t); window._t = setTimeout(()=>el.classList.remove('show'), 1700);
+}
+
+function execRaw(cmd, ms){
+  ms = ms || 15000;
+  return new Promise(resolve => {
+    const bridge = window.ksu || window.Ksu || window.$Ksu || null;
+    let done = false;
+    const fin = v => { if (!done){ done = true; resolve(String(v == null ? '' : v)); } };
+    const timer = setTimeout(() => fin(''), ms);
+    try{
+      if (bridge && typeof bridge.exec === 'function'){
+        const r = bridge.exec(cmd, (errno, stdout) => { clearTimeout(timer); fin(stdout || ''); });
+        if (typeof r === 'string'){ clearTimeout(timer); fin(r); }
+        else if (r && typeof r.then === 'function'){
+          r.then(x => { clearTimeout(timer); fin(typeof x === 'string' ? x : (x && (x.stdout || x.out)) || ''); })
+           .catch(() => { clearTimeout(timer); fin(''); });
+        }
+        return;
+      }
+      if (typeof window.exec === 'function'){
+        const r = window.exec(cmd, (errno, stdout) => { clearTimeout(timer); fin(stdout || ''); });
+        if (typeof r === 'string'){ clearTimeout(timer); fin(r); }
+        return;
+      }
+      clearTimeout(timer); fin('');
+    }catch(e){ clearTimeout(timer); fin(''); }
+  });
+}
+
+const sh = (cmd, ms) => execRaw(cmd, ms);
+
+function kv(text){
+  const o = {};
+  String(text).split('\n').forEach(line => {
+    const i = line.indexOf('=');
+    if (i > 0) o[line.slice(0,i).trim()] = line.slice(i+1).trim();
+  });
+  return o;
+}
+
+async function load(){
+  const [c, s, r, l] = await Promise.all([
+    sh(`cat ${D}/config 2>/dev/null`),
+    sh(`cat ${D}/stats 2>/dev/null`),
+    sh(`cut -f1-6 ${D}/records.tsv 2>/dev/null | tail -n 120`),
+    sh(`tail -n 30 ${D}/run.log 2>/dev/null`)
+  ]);
+  if (!c && !s && !l){ cdbg = true; }
+  conf = kv(c); stats = kv(s);
+
+  const on = conf.enabled === '1';
+  document.getElementById('dot').className = 'dot' + (on ? ' on' : '');
+  const st = document.getElementById('stateText');
+  st.textContent = on ? '后台运行中' : '已停止';
+  st.style.color = on ? 'var(--green)' : 'var(--red)';
+  document.getElementById('today').textContent = stats.today || 0;
+  document.getElementById('total').textContent = stats.total || 0;
+
+  document.getElementById('btnStart').textContent = on ? '后台运行中' : '开始后台点赞';
+  document.getElementById('btnStart').className = 'btn ' + (on ? 's' : 'p');
+  document.getElementById('btnStop').className = 'btn ' + (on ? 'on' : 'd');
+
+  if (conf.uin) document.getElementById('cUin').value = conf.uin;
+  if (conf.interval) document.getElementById('interval').value = conf.interval;
+  if (conf.max) document.getElementById('max').value = conf.max;
+  document.getElementById('swJitter').className = 'sw' + (conf.jitter !== '0' ? ' on' : '');
+
+  document.getElementById('log').textContent = l ? l.trim() : '还没有日志';
+
+  recs = String(r).split('\n').filter(x => x.trim()).map(line => {
+    const f = line.split('\t');
+    return {uin:f[0], name:f[1], avatar:f[2], tid:f[3], t:Number(f[4])||0, auto:f[5]==='1'};
+  }).reverse();
+  renderRecords();
+}
+
+function renderRecords(){
+  const box = document.getElementById('recList');
+  const empty = document.getElementById('recEmpty');
+  box.innerHTML = '';
+  empty.style.display = recs.length ? 'none' : 'block';
+  recs.forEach(r => {
+    const el = document.createElement('div');
+    el.className = 'av';
+    const name = r.name || r.uin || '?';
+    el.innerHTML = `<div class="img">${esc(name.slice(0,1))}</div>`;
+    const url = (r.avatar || '').replace(/^http:/, 'https:');
+    if (url){
+      const im = new Image();
+      im.onload = () => { const box2 = el.querySelector('.img'); box2.innerHTML = ''; im.style.cssText='width:100%;height:100%;object-fit:cover'; box2.appendChild(im); };
+      im.src = url;
+    }
+    el.onclick = () => showDetail(r);
+    box.appendChild(el);
+  });
+}
+
+function esc(x){
+  return String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function fmt(ts){
+  if(!ts) return '—';
+  const d = new Date(Number(ts));
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function showDetail(r){
+  const name = r.name || r.uin || '?';
+  const url = (r.avatar || '').replace(/^http:/, 'https:');
+  document.getElementById('sheet').innerHTML = `
+    <div class="who">
+      <div class="big">${url ? `<img src="${esc(url)}">` : esc(name.slice(0,1))}</div>
+      <div><div style="font-size:18px;font-weight:700">${esc(name)}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">QQ ${esc(r.uin||'-')}</div></div>
+    </div>
+    <div class="gap"></div>
+    <div class="kv"><div class="k">点赞方式</div><div>${r.auto ? '自动点赞' : '已经是点赞状态'}</div></div>
+    <div class="kv"><div class="k">记录时间</div><div>${fmt(r.t)}</div></div>
+    <div class="kv"><div class="k">动态标识</div><div style="word-break:break-all">${esc(r.tid||'-')}</div></div>
+    <div class="gap"></div>
+    <div class="row"><button class="btn s" onclick="closeModal()">关闭</button></div>`;
+  document.getElementById('modal').classList.add('show');
+}
+
+function closeModal(e){
+  if (e && e.target && e.target.id !== 'modal') return;
+  document.getElementById('modal').classList.remove('show');
+}
+
+async function runOnce(){
+  const b = document.getElementById('btnOnce');
+  b.disabled = true; b.textContent = '正在执行…';
+  const out = await sh(`${E} once`, 60000);
+  b.disabled = false; b.textContent = '立即点赞一次';
+  toast((out || '完成').split('\n').pop());
+  load();
+}
+
+async function start(){
+  await sh(`${E} start`);
+  toast('后台点赞已开启');
+  setTimeout(load, 600);
+}
+
+async function stop(){
+  await sh(`${E} stop`);
+  toast('已停止');
+  setTimeout(load, 600);
+}
+
+async function toggleJitter(){
+  const on = conf.jitter !== '0';
+  conf.jitter = on ? '0' : '1';
+  document.getElementById('swJitter').className = 'sw' + (conf.jitter === '1' ? ' on' : '');
+  await sh(`${E} set jitter ${conf.jitter}`);
+}
+
+async function saveSettings(){
+  const iv = Math.max(5, parseInt(document.getElementById('interval').value || '300', 10));
+  const mx = Math.min(20, Math.max(1, parseInt(document.getElementById('max').value || '3', 10)));
+  await sh(`${E} set interval ${iv}`);
+  await sh(`${E} set max ${mx}`);
+  toast('已保存');
+  setTimeout(load, 500);
+}
+
+const clean = s => String(s).replace(/[^A-Za-z0-9@._%+\-]/g, '');
+
+const LOGINPKG = "com.dsh.qzonelogin";
+const LOGINAPK = "/data/adb/modules/qzone_autolike/login.apk";
+
+async function ensureLogin(){
+  const p = await sh(`/system/bin/pm path ${LOGINPKG} 2>/dev/null`);
+  if (p.indexOf('package:') >= 0) return true;
+  toast('未安装登录器，正在安装…');
+  await sh(`/system/bin/pm install -r ${LOGINAPK} 2>&1`);
+  for (let i = 0; i < 8; i++){
+    await new Promise(r => setTimeout(r, 1200));
+    const q = await sh(`/system/bin/pm path ${LOGINPKG} 2>/dev/null`);
+    if (q.indexOf('package:') >= 0){ toast('登录器已安装'); return true; }
+  }
+  toast('登录器安装失败，请手动安装模块里的 login.apk');
+  return false;
+}
+
+async function openLogin(){
+  if (!await ensureLogin()) return;
+  let out = await sh(`/system/bin/am start --user 0 -n ${LOGINPKG}/.LoginActivity 2>&1`);
+  if (/Error|Exception|not exist/i.test(out)){
+    out = await sh(`/system/bin/monkey -p ${LOGINPKG} -c android.intent.category.LAUNCHER 1 2>&1`);
+    if (/No activities|Error/i.test(out)){
+      toast('启动失败：' + out.replace(/\n/g, ' ').slice(0, 70));
+      return;
+    }
+  }
+  toast('已打开登录器，登录完会自动同步');
+  setTimeout(load, 8000);
+}
+
+async function saveCookie(){
+  let uin = clean(document.getElementById('cUin').value);
+  const skey = clean(document.getElementById('cSkey').value);
+  const pskey = clean(document.getElementById('cPskey').value);
+  if (uin.startsWith('o')) uin = uin.slice(1);
+  if (!uin || !skey || !pskey){ toast('三项都要填'); return; }
+  const out = await sh(`${E} cookies '${uin}' '${skey}' '${pskey}'`);
+  toast(out.trim() === 'ok' ? 'Cookie 已保存' : '保存失败');
+  setTimeout(load, 600);
+}
+
+async function diagnose(){
+  const lines = [];
+  lines.push('== exec 桥 ==');
+  const id = await sh('id');
+  lines.push(id.trim() || '❌ 无法执行命令');
+  lines.push('\n== curl ==');
+  lines.push((await sh(`/data/adb/modules/qzone_autolike/bin/curl --version 2>&1 | head -1`)).trim() || '❌ curl 不可用');
+  lines.push('\n== 登录器 ==');
+  lines.push((await sh(`/system/bin/pm path com.dsh.qzonelogin 2>&1`)).trim() || '未安装');
+  lines.push('\n== 配置 ==');
+  lines.push((await sh(`cat ${D}/config 2>&1`)).trim() || '(空)');
+  lines.push('\n== 数据目录 ==');
+  lines.push((await sh(`ls -l ${D} 2>&1`)).trim() || '(空)');
+  lines.push('\n== 网络自检 ==');
+  lines.push((await sh(`/data/adb/modules/qzone_autolike/bin/curl -s -o /dev/null -w "%{http_code}" --max-time 10 --cacert /data/adb/modules/qzone_autolike/cacert.pem https://user.qzone.qq.com/ 2>&1`)).trim() || '(无响应)');
+  document.getElementById('diagOut').textContent = lines.join('\n');
+}
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

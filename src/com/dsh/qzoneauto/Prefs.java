@@ -1,0 +1,144 @@
+package com.dsh.qzoneauto;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class Prefs {
+    private final SharedPreferences sp;
+
+    public Prefs(Context c) {
+        sp = c.getApplicationContext().getSharedPreferences("cfg", Context.MODE_PRIVATE);
+    }
+
+    // ---- 开关 ----
+    public boolean enabled() { return sp.getBoolean("enabled", false); }
+    public void setEnabled(boolean v) { sp.edit().putBoolean("enabled", v).apply(); }
+
+    // ---- 频率与策略 ----
+    public int interval() { return sp.getInt("interval", 300); }
+    public void setInterval(int v) { sp.edit().putInt("interval", clamp(v, 1, 86400)).apply(); }
+
+    public int maxPerRound() { return sp.getInt("max", 3); }
+    public void setMaxPerRound(int v) { sp.edit().putInt("max", clamp(v, 1, 20)).apply(); }
+
+    public boolean jitter() { return sp.getBoolean("jitter", true); }
+    public void setJitter(boolean v) { sp.edit().putBoolean("jitter", v).apply(); }
+
+    public boolean wifiOnly() { return sp.getBoolean("wifi", false); }
+    public void setWifiOnly(boolean v) { sp.edit().putBoolean("wifi", v).apply(); }
+
+    public boolean bootStart() { return sp.getBoolean("boot", true); }
+    public void setBootStart(boolean v) { sp.edit().putBoolean("boot", v).apply(); }
+
+    public boolean showName() { return sp.getBoolean("showname", false); }
+    public void setShowName(boolean v) { sp.edit().putBoolean("showname", v).apply(); }
+
+    // ---- 去重 ----
+    public Set<String> liked() { return new HashSet<>(sp.getStringSet("liked", new HashSet<String>())); }
+
+    public void addLiked(Collection<String> ids) {
+        Set<String> s = liked();
+        s.addAll(ids);
+        if (s.size() > 3000) {
+            List<String> l = new ArrayList<>(s);
+            s = new HashSet<>(l.subList(l.size() - 2000, l.size()));
+        }
+        sp.edit().putStringSet("liked", s).apply();
+    }
+
+    public void clearLiked() { sp.edit().remove("liked").apply(); }
+
+    // ---- 点赞记录 ----
+    public void addRecord(String uin, String nick, String avatar, String tid, boolean auto) {
+        try {
+            JSONArray arr = new JSONArray(sp.getString("records", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject old = arr.optJSONObject(i);
+                if (old != null && tid.equals(old.optString("tid"))) return;
+            }
+            JSONObject o = new JSONObject();
+            o.put("uin", uin == null ? "" : uin);
+            o.put("name", nick == null ? "" : nick);
+            o.put("avatar", avatar == null ? "" : avatar);
+            o.put("tid", tid == null ? "" : tid);
+            o.put("t", System.currentTimeMillis());
+            o.put("auto", auto);
+            arr.put(o);
+            while (arr.length() > 200) arr.remove(0);
+            sp.edit().putString("records", arr.toString()).apply();
+        } catch (Exception ignore) {
+        }
+    }
+
+    public List<JSONObject> records() {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(sp.getString("records", "[]"));
+            for (int i = arr.length() - 1; i >= 0; i--) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) out.add(o);
+            }
+        } catch (Exception ignore) {
+        }
+        return out;
+    }
+
+    public void clearRecords() { sp.edit().remove("records").apply(); }
+
+    // ---- 统计 ----
+    private String todayKey() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
+    }
+
+    public int today() {
+        if (!todayKey().equals(sp.getString("date", ""))) return 0;
+        return sp.getInt("today", 0);
+    }
+
+    public int total() { return sp.getInt("total", 0); }
+
+    public void bump() {
+        String d = todayKey();
+        if (!d.equals(sp.getString("date", ""))) {
+            sp.edit().putString("date", d).putInt("today", 0).apply();
+        }
+        sp.edit().putInt("today", today() + 1).putInt("total", total() + 1).apply();
+    }
+
+    public void resetStats() {
+        sp.edit().putString("date", todayKey()).putInt("today", 0).putInt("total", 0).apply();
+    }
+
+    public long lastRun() { return sp.getLong("lastRun", 0); }
+    public void setLastRun(long t) { sp.edit().putLong("lastRun", t).apply(); }
+
+    public String log() { return sp.getString("log", ""); }
+    public void setLog(String s) {
+        if (s == null) s = "";
+        if (s.length() > 20000) s = s.substring(0, 20000);
+        sp.edit().putString("log", s).apply();
+    }
+
+    public String lastRaw() { return sp.getString("raw", ""); }
+    public void setLastRaw(String s) {
+        if (s == null) s = "";
+        if (s.length() > 20000) s = s.substring(0, 20000);
+        sp.edit().putString("raw", s).apply();
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+}
