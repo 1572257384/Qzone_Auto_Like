@@ -7,8 +7,7 @@ Android 上一个用来自动给 QQ 空间新动态点赞的小工具：登录�
 ## 组成
 
 - **App（Java，无 Gradle）**：`src/`，负责 WebView 登录、定时轮询、点赞、记录与界面。
-- **KSU 保活模块（Shell）**：`ksu2/`，开机自启、电池优化白名单、待机桶提升、看门狗保活。
-- 早期还有一个纯模块版（`ksu/`，带静态 curl + WebUI），因部分 KernelSU 环境的 WebUI exec 桥不可用，已不推荐。
+- 不依赖 root，也不需要 KernelSU。
 
 ## 目录
 
@@ -17,7 +16,7 @@ AndroidManifest.xml      App 清单
 src/                     Java 源码
 res/                     图标（矢量）
 build.sh                 构建脚本（aapt2 + javac + d8 + apksigner）
-ksu2/                    保活模块（当前推荐）
+login/                   极简登录器（早期方案，保留）
 ```
 
 ## 功能
@@ -26,6 +25,7 @@ ksu2/                    保活模块（当前推荐）
 - 定时拉取好友动态，解析并点赞新内容
 - 今日 / 累计点赞统计、点赞记录（头像、昵称、QQ、时间）、运行日志
 - 可配置检查间隔（最小 1 秒）、每轮上限、随机间隔、仅 Wi-Fi、开机自启
+- 登录失效自动暂停后台并在通知栏提示，重新登录后自动恢复
 
 ## 构建
 
@@ -38,11 +38,12 @@ bash build.sh
 
 产物在 `build/qzone-auto.apk`。
 
-## 保活模块安装
+## 安装
 
-1. 安装 `qzone-auto.apk`（模块里也带了一份）
-2. KernelSU → 模块 → 安装 `ksu2/` 打包出的 zip → 重启
-3. 打开 App 登录 QQ 空间，点「开始后台点赞」
+1. 安装 `qzone-auto.apk`
+2. 打开 App，用 WebView 登录 QQ 空间
+3. 设置里点「一键保活」（申请电池优化白名单、精确闹钟、厂商自启动页）
+4. 回到状态页点「开始后台点赞」
 
 ## 说明
 

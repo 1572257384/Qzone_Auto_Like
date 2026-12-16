@@ -21,6 +21,7 @@ public class ControlReceiver extends BroadcastReceiver {
             switch (cmd) {
                 case "start":
                     p.setEnabled(true);
+                    p.setNeedLogin(false);
                     startService(context, null);
                     break;
                 case "stop":

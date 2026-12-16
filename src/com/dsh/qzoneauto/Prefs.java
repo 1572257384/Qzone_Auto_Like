@@ -49,6 +49,10 @@ public class Prefs {
     public boolean strict() { return sp.getBoolean("strict", false); }
     public void setStrict(boolean v) { sp.edit().putBoolean("strict", v).apply(); }
 
+    /** 登录已失效，暂停后台。 */
+    public boolean needLogin() { return sp.getBoolean("needlogin", false); }
+    public void setNeedLogin(boolean v) { sp.edit().putBoolean("needlogin", v).apply(); }
+
     // ---- 去重 ----
     public Set<String> liked() { return new HashSet<>(sp.getStringSet("liked", new HashSet<String>())); }
 

@@ -2,6 +2,7 @@ package com.dsh.qzoneauto;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContentValues;
@@ -110,7 +111,26 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        autoResumeAfterLogin();
         uiTick.postDelayed(autoRefresh, 2000);
+    }
+
+    /** 登录失效被暂停后，检测到已重新登录就自动恢复后台。 */
+    private void autoResumeAfterLogin() {
+        if (!p.needLogin()) return;
+        QzoneClient c = new QzoneClient();
+        if (!c.loadSession()) return;
+        p.setNeedLogin(false);
+        p.setEnabled(true);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.cancel(LikeService.NID_LOGIN);
+        } catch (Throwable ignore) {
+        }
+        Intent i = new Intent(this, LikeService.class);
+        startForegroundService(i);
+        toast("已重新登录，后台点赞已恢复");
+        refresh();
     }
 
     @Override
@@ -361,6 +381,13 @@ public class MainActivity extends Activity {
         ));
         btnStart = button("开始后台点赞", 0xFF2B3A5E, 0xFFBFD0FF, v -> {
             p.setEnabled(true);
+            p.setNeedLogin(false);
+            if (p.strict()) KeepAlive.holdWake(this);
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                nm.cancel(LikeService.NID_LOGIN);
+            } catch (Throwable ignore) {
+            }
             Intent i = new Intent(this, LikeService.class);
             startForegroundService(i);
             refresh();
@@ -795,6 +822,24 @@ public class MainActivity extends Activity {
         }
         if (withAvatars) refreshAvatars();
         State.write(this, p);
+
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            boolean ignored = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            boolean exact = true;
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.app.AlarmManager am =
+                        (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                exact = am == null || am.canScheduleExactAlarms();
+            }
+            if (tvKeepAlive != null) {
+                tvKeepAlive.setText(
+                        (ignored ? "电池优化：已加入白名单 ✓" : "电池优化：未加入（点下面按钮）")
+                        + "\n" + (exact ? "精确闹钟：已允许 ✓" : "精确闹钟：未允许（点下面按钮）"));
+                tvKeepAlive.setTextColor(ignored ? GREEN : MUTED);
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private void oneKeyKeepAlive() {
@@ -814,6 +859,19 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Throwable ignore) {
+        }
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                android.app.AlarmManager am =
+                        (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                if (am != null && !am.canScheduleExactAlarms()) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                }
+            } catch (Throwable ignore) {
+            }
         }
 
         boolean opened = false;
@@ -902,10 +960,12 @@ public class MainActivity extends Activity {
             String log = c.checkOnce(p, p.maxPerRound());
             p.setLastRun(System.currentTimeMillis());
             p.addLog(new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(new Date()) + "\n" + log);
+            boolean failed = c.authFailed;
+            if (failed) LikeService.handleAuthFailure(this, p);
             runOnUiThread(() -> {
                 refresh();
                 State.write(this, p);
-                toast("本轮：" + (log.contains("点赞失败") ? "点赞失败，看日志" : "已执行"));
+                toast(failed ? "登录已过期，已暂停后台" : ("本轮：" + (log.contains("点赞失败") ? "点赞失败，看日志" : "已执行")));
             });
         }).start();
     }

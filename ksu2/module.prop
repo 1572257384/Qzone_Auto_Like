@@ -1,6 +1,0 @@
-id=qzone_autolike
-name=空间秒赞保活
-version=2.1.5
-versionCode=215
-author=DSH
-description=为「空间秒赞」App 提供开机自启、电池白名单与进程保活：App 被杀后会自动重新拉起。App 未安装或版本过旧时会自动安装。

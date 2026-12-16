@@ -1,6 +1,0 @@
-id=qzone_autolike
-name=空间秒赞
-version=3.1.2
-versionCode=312
-author=DSH
-description=纯模块版 + 极简登录器：安装模块时自动检查并安装登录器；WebUI 里登录一次即自动同步，之后全自动点赞。

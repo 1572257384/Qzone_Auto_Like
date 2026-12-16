@@ -4,5 +4,3 @@ build/
 *.apk
 *.keystore
 qzone.keystore
-ksu/bin/curl
-ksu/cacert.pem

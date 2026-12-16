@@ -47,6 +47,8 @@ public class QzoneClient {
     public String lastRaw = "";
     public String lastCode = "";
     public String lastMsg = "";
+    /** 本次是否因登录失效失败（用于暂停后台并提示）。 */
+    public boolean authFailed = false;
 
     /** 从 WebView 的 cookie 里恢复登录态。 */
     public boolean loadSession() {
@@ -237,7 +239,11 @@ public class QzoneClient {
 
     /** 跑一轮：拉动态、跳过已赞、点赞最多 maxLike 条。 */
     public String checkOnce(Prefs p, int maxLike) {
-        if (!loadSession()) return "未登录：请先点「登录 QQ 空间」";
+        authFailed = false;
+        if (!loadSession()) {
+            authFailed = true;
+            return "未登录：请先点「登录 QQ 空间」";
+        }
         StringBuilder sb = new StringBuilder();
         try {
             List<JSONObject> list = feeds();
@@ -245,6 +251,9 @@ public class QzoneClient {
             sb.append("拉取 ").append(list.size()).append(" 条动态\n");
             if (list.isEmpty() && (!lastCode.isEmpty() || !lastMsg.isEmpty())) {
                 sb.append("code=").append(lastCode).append(" msg=").append(lastMsg).append("\n");
+            }
+            if (list.isEmpty() && isAuthCode(lastCode)) {
+                authFailed = true;
             }
             if (list.isEmpty() && !lastRaw.isEmpty()) {
                 sb.append("raw=").append(shorten(lastRaw, 600)).append("\n");
@@ -274,6 +283,7 @@ public class QzoneClient {
                     done++;
                     sb.append("已赞 ").append(nick(f)).append("\n");
                 } else {
+                    if (isAuthResp(r)) authFailed = true;
                     sb.append("点赞失败：").append(shorten(r, 160)).append("\n");
                     break;
                 }
@@ -389,6 +399,22 @@ public class QzoneClient {
         if (n.isEmpty()) n = f.optString("name");
         if (n.isEmpty()) n = f.optString("uin");
         return n.isEmpty() ? "好友" : n;
+    }
+
+    private static boolean isAuthCode(String c) {
+        if (c == null) return false;
+        c = c.trim();
+        return "-3".equals(c) || "-100".equals(c) || "-3000".equals(c)
+                || "-10001".equals(c) || "-10006".equals(c);
+    }
+
+    private static boolean isAuthResp(String r) {
+        try {
+            JSONObject o = new JSONObject(unwrap(r));
+            return isAuthCode(String.valueOf(o.optLong("code", 0)));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isOk(String r) {

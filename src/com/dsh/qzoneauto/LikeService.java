@@ -24,6 +24,7 @@ public class LikeService extends Service {
     public static final String ACT_STOP = "stop";
     private static final String CH = "qzone";
     private static final int NID = 1001;
+    public static final int NID_LOGIN = 1002;
 
     private final Object lock = new Object();
     private Prefs p;
@@ -87,9 +88,45 @@ public class LikeService extends Service {
             String log = client.checkOnce(p, p.maxPerRound());
             p.setLastRun(System.currentTimeMillis());
             p.addLog(time() + "\n" + log);
+            if (client.authFailed) {
+                State.write(this, p);
+                handleAuthFailure(this, p);
+                stopSelf();
+                return;
+            }
+            p.setNeedLogin(false);
             updateNotif("今日已赞 " + p.today());
             State.write(this, p);
             scheduleNext();
+        }
+    }
+
+    /** 登录失效：暂停后台 + 通知栏提醒。 */
+    public static void handleAuthFailure(Context c, Prefs p) {
+        p.setEnabled(false);
+        p.setNeedLogin(true);
+        KeepAlive.cancelTick(c);
+        KeepAlive.releaseWake();
+        State.write(c, p);
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            Intent open = new Intent(c, MainActivity.class);
+            PendingIntent pi = PendingIntent.getActivity(c, 1, open,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                b = new Notification.Builder(c, CH);
+            } else {
+                b = new Notification.Builder(c);
+            }
+            nm.notify(NID_LOGIN, b
+                    .setContentTitle("空间秒赞：登录已过期")
+                    .setContentText("请打开 App 重新登录 QQ 空间")
+                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build());
+        } catch (Throwable ignore) {
         }
     }
 
