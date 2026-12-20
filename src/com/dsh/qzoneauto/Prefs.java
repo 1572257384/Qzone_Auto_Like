@@ -53,6 +53,39 @@ public class Prefs {
     public boolean needLogin() { return sp.getBoolean("needlogin", false); }
     public void setNeedLogin(boolean v) { sp.edit().putBoolean("needlogin", v).apply(); }
 
+    // ---- 账户（密码用 Keystore 加密） ----
+    public String accountUin() { return sp.getString("acc_uin", ""); }
+
+    public String accountPass() {
+        try {
+            String e = sp.getString("acc_pass", "");
+            if (e.isEmpty()) return "";
+            return Crypto.decrypt(e);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    public boolean autoLogin() { return sp.getBoolean("acc_auto", false); }
+    public void setAutoLogin(boolean v) { sp.edit().putBoolean("acc_auto", v).apply(); }
+
+    /** password 为空时保留原来的密码。 */
+    public void saveAccount(String uin, String password, boolean auto) throws Exception {
+        // 先验证加密可用，再写
+        String enc = password == null ? "" : password;
+        SharedPreferences.Editor ed = sp.edit();
+        ed.putString("acc_uin", uin == null ? "" : uin.trim());
+        ed.putBoolean("acc_auto", auto);
+        if (enc != null && !enc.isEmpty()) {
+            ed.putString("acc_pass", Crypto.encrypt(enc));
+        }
+        ed.apply();
+    }
+
+    public void clearAccount() {
+        sp.edit().remove("acc_uin").remove("acc_pass").remove("acc_auto").apply();
+    }
+
     // ---- 去重 ----
     public Set<String> liked() { return new HashSet<>(sp.getStringSet("liked", new HashSet<String>())); }
 
@@ -134,12 +167,22 @@ public class Prefs {
 
     public String log() { return sp.getString("log", ""); }
 
-    /** 追加一条带时间的日志，只保留最近若干条。 */
+    /** 追加一条带时间的正常日志，只保留最近若干条。 */
     public void addLog(String entry) {
-        String old = sp.getString("log", "");
+        sp.edit().putString("log", prepend(sp.getString("log", ""), entry)).apply();
+    }
+
+    /** 调试日志（页面状态、JS 桥测试等），与正常日志分开存放。 */
+    public String debugLog() { return sp.getString("log_debug", ""); }
+
+    public void addDebug(String entry) {
+        sp.edit().putString("log_debug", prepend(sp.getString("log_debug", ""), entry)).apply();
+    }
+
+    private static String prepend(String old, String entry) {
         String s = entry + (old.isEmpty() ? "" : "\n----\n" + old);
         if (s.length() > 6000) s = s.substring(0, 6000);
-        sp.edit().putString("log", s).apply();
+        return s;
     }
     public void setLog(String s) {
         if (s == null) s = "";

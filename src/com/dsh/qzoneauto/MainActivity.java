@@ -40,6 +40,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -72,7 +73,11 @@ public class MainActivity extends Activity {
     private ScrollView svStatus, svSettings;
 
     private TextView tvState, tvToday, tvTotal, tvLast, tvLogin, tvLog;
-    private TextView btnStart, btnStop, tvAvatarCount, tvKeepAlive;
+    private TextView btnStart, btnStop, tvAvatarCount, tvKeepAlive, tvAccount, tvOverlay;
+    private EditText etAccountUin, etAccountPass;
+    private CheckBox cbAutoLogin;
+    private LinearLayout accountList;
+    private ScrollView logScroll;
     private View stateDot;
     private LinearLayout avatarCol;
     private EditText etInterval, etMax;
@@ -81,6 +86,7 @@ public class MainActivity extends Activity {
     private final TextView[] navLabels = new TextView[2];
     private int current = 0;
     private boolean showingRaw = false;
+    private boolean showingDebug = false;
 
     private final android.os.Handler uiTick = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable autoRefresh = new Runnable() {
@@ -290,7 +296,7 @@ public class MainActivity extends Activity {
             navLabels[i].setTextColor(on ? PRIMARY : MUTED);
             navIcons[i].setAlpha(on ? 1f : 0.85f);
         }
-        if (index == 0) refresh();
+        refresh();
     }
 
     // ---------------- 状态页 ----------------
@@ -411,16 +417,24 @@ public class MainActivity extends Activity {
         // 日志
         page.addView(sectionTitle("上次运行日志", "点「立即点赞一次」或等后台执行后更新"));
         LinearLayout logCard = card();
+        logScroll = new ScrollView(this);
+        logScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
         tvLog = text("还没有运行记录", 11, TEXT, false);
         tvLog.setTypeface(Typeface.MONOSPACE);
-        tvLog.setMovementMethod(new ScrollingMovementMethod());
         tvLog.setLineSpacing(dp(2), 1f);
-        logCard.addView(tvLog);
+        logScroll.addView(tvLog);
+        logCard.addView(logScroll);
         LinearLayout logRow = new LinearLayout(this);
         logRow.setOrientation(LinearLayout.HORIZONTAL);
         logRow.setPadding(0, dp(10), 0, 0);
-        TextView b1 = button("刷新", SURFACE2, TEXT, v -> { showingRaw = false; refresh(); });
-        TextView b2 = button("查看原始响应", SURFACE2, TEXT, v -> {
+        TextView b1 = button("刷新", SURFACE2, TEXT, v -> { showingRaw = false; showingDebug = false; refresh(); });
+        TextView b2 = button("调试日志", SURFACE2, TEXT, v -> {
+            showingRaw = false;
+            showingDebug = !showingDebug;
+            refresh();
+        });
+        TextView b3 = button("原始响应", SURFACE2, TEXT, v -> {
             String raw = p.lastRaw();
             showingRaw = true;
             tvLog.setText(raw.isEmpty() ? "还没有原始响应" : raw);
@@ -429,10 +443,15 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         l1.rightMargin = dp(10);
         b1.setLayoutParams(l1);
-        b2.setLayoutParams(new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        l2.rightMargin = dp(10);
+        b2.setLayoutParams(l2);
+        b3.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         logRow.addView(b1);
         logRow.addView(b2);
+        logRow.addView(b3);
         logCard.addView(logRow);
         page.addView(logCard);
 
@@ -732,6 +751,45 @@ public class MainActivity extends Activity {
                 }),
                 button("导出调试信息", SURFACE2, TEXT, v -> exportDebug())
         ));
+        page.addView(sectionTitle("账户", "登录失效时后台自动重新登录"));
+        LinearLayout acCard = card();
+        tvAccount = text("当前账号：—", 12, MUTED, false);
+        acCard.addView(tvAccount);
+        accountList = new LinearLayout(this);
+        accountList.setOrientation(LinearLayout.VERTICAL);
+        accountList.setPadding(0, dp(6), 0, dp(6));
+        acCard.addView(accountList);
+        acCard.addView(fieldLabel("添加账户 · QQ 号"));
+        etAccountUin = new EditText(this);
+        etAccountUin.setInputType(InputType.TYPE_CLASS_NUMBER);
+        styleInput(etAccountUin);
+        acCard.addView(etAccountUin);
+        acCard.addView(fieldLabel("密码（Keystore 加密保存）"));
+        etAccountPass = new EditText(this);
+        etAccountPass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        styleInput(etAccountPass);
+        acCard.addView(etAccountPass);
+        cbAutoLogin = check("登录失效时自动登录", p.autoLogin());
+        acCard.addView(cbAutoLogin);
+        tvOverlay = text("后台自动登录权限：检测中…", 11, MUTED, false);
+        acCard.addView(tvOverlay);
+        TextView ovBtn = button("开启后台自动登录权限", SURFACE2, PRIMARY, v -> requestOverlay());
+        ovBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ovBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        acCard.addView(ovBtn);
+        TextView addAcc = button("添加并验证", PRIMARY, 0xFF0F1526, v -> addAccount());
+        addAcc.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addAcc.setPadding(dp(14), dp(12), dp(14), dp(12));
+        acCard.addView(spacer(dp(8)));
+        acCard.addView(addAcc);
+        TextView accNote = text("添加后会静默登录一次验证 QQ 号和密码。要在后台自动登录，必须先在系统里授予「显示在其他应用上层」权限（点上面的按钮）。若 QQ 要求滑块或短信验证，状态会显示「需要手动验证」。", 11, MUTED, false);
+        accNote.setPadding(0, dp(8), 0, 0);
+        accNote.setLineSpacing(dp(2), 1.1f);
+        acCard.addView(accNote);
+        page.addView(acCard);
+
         page.addView(sectionTitle("保活", null));
         LinearLayout ka = card();
         tvKeepAlive = text("电池优化：检测中…", 12, MUTED, false);
@@ -818,8 +876,38 @@ public class MainActivity extends Activity {
         tvLogin.setTextSize(14);
 
         if (!showingRaw) {
-            tvLog.setText(p.log().isEmpty() ? "还没有运行记录" : p.log());
+            String src = showingDebug ? p.debugLog() : p.log();
+            String txt = src.isEmpty()
+                    ? (showingDebug ? "还没有调试日志" : "还没有运行记录")
+                    : src;
+            if (!txt.equals(String.valueOf(tvLog.getText()))) {
+                int y = logScroll != null ? logScroll.getScrollY() : 0;
+                tvLog.setText(txt);
+                if (logScroll != null) {
+                    logScroll.post(() -> logScroll.scrollTo(0, y));
+                }
+            }
         }
+        if (tvAccount != null) {
+            String acc;
+            if (logged) {
+                acc = "当前账号：" + c.uin + (p.needLogin() ? "（登录失效）" : "");
+            } else {
+                String saved = new Accounts(this).current();
+                if (saved.isEmpty()) saved = p.accountUin();
+                acc = "当前账号：" + (saved.isEmpty() ? "未登录" : saved + "（未登录）");
+            }
+            tvAccount.setText(acc);
+        }
+        if (tvOverlay != null) {
+            try {
+                boolean ok = android.provider.Settings.canDrawOverlays(this);
+                tvOverlay.setText(ok ? "后台自动登录权限：已开启 ✓" : "后台自动登录权限：未开启（点下面按钮）");
+                tvOverlay.setTextColor(ok ? GREEN : MUTED);
+            } catch (Throwable ignore) {
+            }
+        }
+        if (current == 1) refreshAccounts();
         if (withAvatars) refreshAvatars();
         State.write(this, p);
 
@@ -839,6 +927,104 @@ public class MainActivity extends Activity {
                 tvKeepAlive.setTextColor(ignored ? GREEN : MUTED);
             }
         } catch (Throwable ignore) {
+        }
+    }
+
+    private void requestOverlay() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Throwable t) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+            } catch (Throwable ignore) {
+            }
+        }
+    }
+
+    private void addAccount() {
+        String uin = etAccountUin.getText().toString().trim();
+        String pass = etAccountPass.getText().toString();
+        if (!uin.matches("\\d{5,12}")) {
+            toast("QQ 号格式不对");
+            return;
+        }
+        if (pass.isEmpty()) {
+            toast("请填写密码");
+            return;
+        }
+        try {
+            Accounts acc = new Accounts(this);
+            acc.save(uin, pass);
+            p.setAutoLogin(cbAutoLogin.isChecked());
+            etAccountPass.setText("");
+            toast("已添加，后台验证中…");
+            Intent i = new Intent(this, SilentLoginActivity.class);
+            i.putExtra(SilentLoginActivity.EXTRA_UIN, uin);
+            startActivity(i);
+            refresh();
+        } catch (Throwable t) {
+            toast("保存失败：" + t.getClass().getSimpleName());
+        }
+    }
+
+    private void refreshAccounts() {
+        if (accountList == null) return;
+        accountList.removeAllViews();
+        Accounts acc = new Accounts(this);
+        JSONArray a = acc.list();
+        String cur = acc.current();
+        if (a.length() == 0) {
+            accountList.addView(text("还没有账户", 12, MUTED, false));
+            return;
+        }
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            final String uin = o.optString("uin");
+            final String st = o.optString("status");
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(6), 0, dp(6));
+
+            TextView name = text(uin + (uin.equals(cur) ? "（当前）" : ""), 13, TEXT, true);
+            name.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(name);
+
+            TextView status = text(Accounts.statusLabel(st), 11,
+                    "ok".equals(st) ? GREEN : MUTED, false);
+            row.addView(status);
+
+            TextView use = button("验证", SURFACE2, PRIMARY, v -> {
+                try {
+                    Intent it = new Intent(this, SilentLoginActivity.class);
+                    it.putExtra(SilentLoginActivity.EXTRA_UIN, uin);
+                    startActivity(it);
+                    toast("正在验证…");
+                } catch (Throwable ignore) {
+                }
+            });
+            LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ulp.leftMargin = dp(6);
+            use.setLayoutParams(ulp);
+            use.setPadding(dp(10), dp(4), dp(10), dp(4));
+            row.addView(use);
+
+            TextView del = button("删除", SURFACE2, RED, v -> {
+                acc.remove(uin);
+                refreshAccounts();
+            });
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlp.leftMargin = dp(4);
+            del.setLayoutParams(dlp);
+            del.setPadding(dp(10), dp(4), dp(10), dp(4));
+            row.addView(del);
+            accountList.addView(row);
         }
     }
 
@@ -974,6 +1160,7 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         sb.append("== version ==\n").append(versionName()).append("\n\n");
         sb.append("== log ==\n").append(p.log()).append("\n\n");
+        sb.append("== debug ==\n").append(p.debugLog()).append("\n\n");
         sb.append("== raw ==\n").append(p.lastRaw());
         String text = sb.toString();
         try {

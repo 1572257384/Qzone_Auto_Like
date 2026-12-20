@@ -128,6 +128,35 @@ public class LikeService extends Service {
                     .build());
         } catch (Throwable ignore) {
         }
+
+        // 有保存的账号密码时，后台静默重新登录（用服务里的隐藏 WebView，不启动界面）
+        try {
+            if (!p.autoLogin()) {
+                p.addLog("自动登录跳过：未开启自动登录");
+            } else {
+                Accounts acc = new Accounts(c);
+                String cur = acc.current();
+                if (cur == null || cur.isEmpty()) cur = p.accountUin();
+                if (cur != null && !cur.isEmpty() && !acc.password(cur).isEmpty()) {
+                    boolean overlay = false;
+                    try {
+                        overlay = android.provider.Settings.canDrawOverlays(c);
+                    } catch (Throwable ignore) {
+                    }
+                    if (overlay) {
+                        Intent li = new Intent(c, SilentLoginActivity.class);
+                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        li.putExtra(SilentLoginActivity.EXTRA_UIN, cur);
+                        c.startActivity(li);
+                    } else {
+                        p.addLog("自动登录跳过：未授予「显示在其他应用上层」权限");
+                    }
+                } else {
+                    p.addLog("自动登录跳过：没有可用的账号或密码");
+                }
+            }
+        } catch (Throwable ignore) {
+        }
     }
 
     private void scheduleNext() {

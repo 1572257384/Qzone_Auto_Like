@@ -25,6 +25,7 @@ $QEMU "$BT/aapt2" link \
   -I "$PLAT/android.jar" \
   --manifest AndroidManifest.xml \
   -R build/res.zip \
+  --auto-add-overlay \
   --java build/gen \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
